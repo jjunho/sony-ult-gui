@@ -9,7 +9,7 @@ no phone needed.
 Headphones Connect, ANC, ambient sound, ULT bass, LDAC, codec, PipeWire,
 GTK4, libadwaita, GNOME, Linux, Python.
 
-![Screenshot](docs/screenshot-en.png)
+![Sony ULT WEAR window showing noise cancelling, ULT sound and connection quality controls](docs/screenshot-en.png)
 
 ## Features
 

@@ -46,16 +46,15 @@ CSS = """
   color: @accent_color;
 }
 .hero-title { font-size: 1.25rem; font-weight: 800; }
-.hero-subtitle { opacity: 0.6; font-size: 0.92rem; }
+.hero-subtitle { font-size: 0.92rem; }
 .hero-battery { font-size: 1.6rem; font-weight: 800; }
 .section-title {
   font-size: 0.78rem;
   font-weight: 700;
-  opacity: 0.55;
   margin-left: 6px;
 }
 .hero { padding: 16px 18px; }
-.footer-hint { opacity: 0.45; font-size: 0.85rem; }
+.footer-hint { font-size: 0.85rem; }
 """
 
 EMPTY_STATE = {
@@ -331,8 +330,9 @@ class UltWindow(Adw.ApplicationWindow):
 
         self.spinner = Adw.Spinner(visible=False)
         header.pack_end(self.spinner)
-        refresh = Gtk.Button(
-            icon_name="view-refresh-symbolic", tooltip_text=_("Refresh")
+        refresh = Gtk.Button(tooltip_text=_("Refresh"))
+        refresh.set_child(
+            Adw.ButtonContent(icon_name="view-refresh-symbolic", label=_("Refresh"))
         )
         refresh.connect("clicked", self._on_refresh)
         header.pack_end(refresh)
