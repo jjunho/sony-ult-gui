@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Sony ULT WEAR
+Comment=Controlar ANC, ULT Sound e codec do fone Sony ULT WEAR
+Exec=/home/jjunho/Projetos/sony-ult-gui/sony-ult-gui
+Icon=org.jjunho.SonyUltGui
+Terminal=false
+Categories=AudioVideo;Audio;
+StartupNotify=true
+StartupWMClass=org.jjunho.SonyUltGui
