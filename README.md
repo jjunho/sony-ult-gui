@@ -1,7 +1,8 @@
 # Sony ULT WEAR GUI
 
-A small GTK4 / libadwaita desktop app to control **Sony ULT WEAR (WH-ULT900N)**
-headphones from Linux — no phone needed.
+A small open-source GTK4 / libadwaita desktop app to control **Sony ULT WEAR
+(WH-ULT900N)** Bluetooth headphones from Linux — a desktop alternative to
+Sony's Sound Connect (Headphones Connect) phone app, no phone needed.
 
 ![Screenshot](docs/screenshot-en.png)
 
@@ -16,6 +17,12 @@ headphones from Linux — no phone needed.
   window automatically
 - Keyboard/mouse friendly, follows the system light/dark theme
 - Translations via gettext `.po` files (Portuguese included — more languages welcome)
+
+## Supported devices
+
+Tested on the Sony ULT WEAR (WH-ULT900N). The same protocol family may work on
+other Sony headphones that expose the ULT WEAR V2 RFCOMM interface, but only
+the ULT WEAR is verified.
 
 ## How it works
 
