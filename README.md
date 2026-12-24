@@ -15,7 +15,7 @@ headphones from Linux — no phone needed.
 - **Live sync**: changes made with the physical headphone buttons update the
   window automatically
 - Keyboard/mouse friendly, follows the system light/dark theme
-- Translations via gettext `.po` files (English and Portuguese included)
+- Translations via gettext `.po` files (Portuguese included — more languages welcome)
 
 ## How it works
 
@@ -59,11 +59,20 @@ Then open **Sony ULT WEAR** from the app menu or run `sony-ult-gui`.
 ## Translations
 
 Catalogues live in `locale/<lang>/LC_MESSAGES/sony-ult-gui.po` (gettext PO
-format, read directly at startup — no compilation step). To add a language,
-copy `locale/pt_BR/LC_MESSAGES/sony-ult-gui.po` to
+format, read directly at startup — no compilation step). The UI follows
+`LANG`/`LC_MESSAGES`; `SONY_ULT_LANG` overrides it for testing.
+
+**Help wanted:** new languages are welcome. Copy
+`locale/pt_BR/LC_MESSAGES/sony-ult-gui.po` to
 `locale/<lang>/LC_MESSAGES/sony-ult-gui.po`, translate every `msgstr`, and
-re-run `./install.sh`. The UI follows `LANG`/`LC_MESSAGES`; `SONY_ULT_LANG`
-overrides it for testing.
+re-run `./install.sh`. See [CONTRIBUTING.md](CONTRIBUTING.md) for the rules
+and how to test without headphones.
+
+## Contributing
+
+Contributions are welcome — both **translations** (no headphones needed) and
+**code improvements**. Please read [CONTRIBUTING.md](CONTRIBUTING.md) before
+opening an issue or a pull request.
 
 ## Credits & license
 
