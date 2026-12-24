@@ -1,8 +1,13 @@
 # Sony ULT WEAR GUI
 
-A small open-source GTK4 / libadwaita desktop app to control **Sony ULT WEAR
-(WH-ULT900N)** Bluetooth headphones from Linux — a desktop alternative to
-Sony's Sound Connect (Headphones Connect) phone app, no phone needed.
+A small open-source GTK4 / libadwaita desktop app for GNOME and other Linux
+desktops to control **Sony ULT WEAR (WH-ULT900N)** Bluetooth headphones — a
+desktop alternative to Sony's Sound Connect (Headphones Connect) phone app,
+no phone needed.
+
+**Keywords:** Sony ULT WEAR, WH-ULT900N, Sony Sound Connect alternative,
+Headphones Connect, ANC, ambient sound, ULT bass, LDAC, codec, PipeWire,
+GTK4, libadwaita, GNOME, Linux, Python.
 
 ![Screenshot](docs/screenshot-en.png)
 
@@ -11,7 +16,8 @@ Sony's Sound Connect (Headphones Connect) phone app, no phone needed.
 - **Noise cancelling**: Off, ANC, Ambient, Voice (Focus on Voice)
 - **ULT Sound**: Off, ULT 1, ULT 2
 - **Connection quality**: switch between the codecs advertised for the
-  current connection (AAC, SBC, SBC XQ, LDAC)
+  current connection (AAC, SBC, SBC XQ, LDAC) through PipeWire's runtime
+  Bluetooth interface
 - **Battery** level and a live summary of the active modes
 - **Live sync**: changes made with the physical headphone buttons update the
   window automatically
