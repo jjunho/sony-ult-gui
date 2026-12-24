@@ -1,0 +1,63 @@
+# Portuguese (Brazil) translation for Sony ULT WEAR GUI.
+# Format: gettext .po (loaded directly by the app; no compilation step).
+# To add a language, copy this file to locale/<lang>/LC_MESSAGES/sony-ult-gui.po
+# and translate every msgstr. Missing entries fall back to the English msgid.
+msgid ""
+msgstr ""
+"Language: pt_BR\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "Sony ULT WEAR"
+msgstr "Sony ULT WEAR"
+
+msgid "Sony ULT WEAR — {battery}%"
+msgstr "Sony ULT WEAR — {battery}%"
+
+msgid "Connecting…"
+msgstr "Conectando…"
+
+msgid "Disconnected"
+msgstr "Desconectado"
+
+msgid "Headphones not connected"
+msgstr "Fone não conectado"
+
+msgid "Refresh"
+msgstr "Atualizar"
+
+msgid "Noise cancelling"
+msgstr "Cancelamento de ruído"
+
+msgid "ULT Sound"
+msgstr "ULT Sound"
+
+msgid "Connection quality"
+msgstr "Qualidade da conexão"
+
+msgid "Changes made with the headphone button show up here."
+msgstr "Mudanças feitas no botão do fone aparecem aqui."
+
+msgid "Off"
+msgstr "Desligado"
+
+msgid "ANC"
+msgstr "ANC"
+
+msgid "Ambient"
+msgstr "Ambiente"
+
+msgid "Voice"
+msgstr "Voz"
+
+msgid "ULT 1"
+msgstr "ULT 1"
+
+msgid "ULT 2"
+msgstr "ULT 2"
+
+msgid "Control session unavailable"
+msgstr "Sessão de controle indisponível"
+
+msgid "Connection to the headphones was lost"
+msgstr "Conexão com o fone perdida"

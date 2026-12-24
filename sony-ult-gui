@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""GUI (GTK4 + libadwaita) para controlar o Sony ULT WEAR.
+"""Sony ULT WEAR control GUI (GTK4 + libadwaita).
 
-Fala com o backend público pats01/sony-ult-wear-omarchy através de
-`sony-ult serve --address <MAC>`, mantendo a sessão RFCOMM viva para respostas
-rápidas e sincronização com os botões físicos do fone.
+A thin desktop shell over the public backend pats01/sony-ult-wear-omarchy:
+it talks to `sony-ult serve --address <MAC>` (JSON lines), keeping the RFCOMM
+control session alive for fast responses and live state sync with the physical
+headphone buttons.
 """
 
 from __future__ import annotations
@@ -24,17 +25,17 @@ gi.require_version("Graphene", "1.0")
 from gi.repository import Adw, Gdk, Gio, GLib, Graphene, Gsk, Gtk
 
 APP_ID = "org.jjunho.SonyUltGui"
-DEFAULT_BACKEND = Path.home() / "Projetos/_externos/sony-ult-wear-omarchy"
+LOCALE_DIR = Path(__file__).resolve().parent / "locale"
 DEVICE_NAMES = ("ULT WEAR", "WH-ULT900N")
 
+# (mode, English label, icon)
 NOISE_MODES = (
-    ("off", "Desligado", "audio-volume-muted-symbolic"),
+    ("off", "Off", "audio-volume-muted-symbolic"),
     ("anc", "ANC", "audio-headphones-symbolic"),
-    ("ambient", "Ambiente", "weather-fog-symbolic"),
-    ("voice", "Voz", "system-users-symbolic"),
+    ("ambient", "Ambient", "weather-fog-symbolic"),
+    ("voice", "Voice", "system-users-symbolic"),
 )
-NOISE_LABELS = {key: label for key, label, _ in NOISE_MODES}
-ULT_MODES = (("off", "Desligado"), ("1", "ULT 1"), ("2", "ULT 2"))
+ULT_MODES = (("off", "Off"), ("1", "ULT 1"), ("2", "ULT 2"))
 CODEC_LABELS = {"aac": "AAC", "sbc": "SBC", "sbc_xq": "SBC XQ", "ldac": "LDAC"}
 
 CSS = """
@@ -70,12 +71,118 @@ EMPTY_STATE = {
 }
 
 
-def backend_dir() -> Path:
-    return Path(os.environ.get("SONY_ULT_BACKEND", DEFAULT_BACKEND)).expanduser()
+# --------------------------------------------------------------- i18n
+_catalog: dict[str, str] = {}
+
+
+def _(message: str) -> str:
+    return _catalog.get(message, message)
+
+
+def _parse_po(path: Path) -> dict[str, str]:
+    """Read a gettext .po file into a msgid -> msgstr dict (no compilation)."""
+
+    entries: dict[str, str] = {}
+    msgid: list[str] = []
+    msgstr: list[str] = []
+    target = None
+
+    def flush() -> None:
+        key = "".join(msgid)
+        value = "".join(msgstr)
+        if key and value:
+            entries[key] = value
+
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line:
+            flush()
+            msgid, msgstr, target = [], [], None
+            continue
+        if line.startswith("#"):
+            continue
+        if line.startswith("msgid "):
+            msgid.append(_unquote_po(line[6:]))
+            target = msgid
+        elif line.startswith("msgstr "):
+            msgstr.append(_unquote_po(line[7:]))
+            target = msgstr
+        elif line.startswith('"') and target is not None:
+            target.append(_unquote_po(line))
+    flush()
+    return entries
+
+
+def _unquote_po(text: str) -> str:
+    text = text.strip()
+    if text.startswith('"') and text.endswith('"'):
+        inner = text[1:-1]
+        try:
+            return json.loads(f'"{inner}"')
+        except json.JSONDecodeError:
+            return inner
+    return text
+
+
+def _candidate_languages() -> list[str]:
+    override = os.environ.get("SONY_ULT_LANG")
+    if override:
+        return [override]
+    candidates: list[str] = []
+    for var in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        value = os.environ.get(var)
+        if not value:
+            continue
+        for part in value.split(":"):
+            base = part.split(".")[0].split("@")[0].replace("-", "_")
+            if base and base not in candidates:
+                candidates.append(base)
+    return candidates
+
+
+def load_catalog() -> dict[str, str]:
+    """Pick the best locale/<lang>/LC_MESSAGES/sony-ult-gui.po for the session."""
+
+    if not LOCALE_DIR.is_dir():
+        return {}
+    available = {
+        p.name.lower(): p
+        for p in LOCALE_DIR.iterdir()
+        if (p / "LC_MESSAGES" / "sony-ult-gui.po").is_file()
+    }
+    for candidate in _candidate_languages():
+        key = candidate.lower()
+        chosen = available.get(key)
+        if chosen is None and "_" in key:
+            chosen = available.get(key.split("_", 1)[0])
+        if chosen is not None:
+            try:
+                return _parse_po(chosen / "LC_MESSAGES" / "sony-ult-gui.po")
+            except OSError:
+                return {}
+    return {}
+
+
+# ------------------------------------------------------------ backend
+def find_backend() -> Path | None:
+    """Locate the pinned control backend (sony-ult launcher)."""
+
+    candidates: list[Path] = []
+    env = os.environ.get("SONY_ULT_BACKEND")
+    if env:
+        candidates.append(Path(env).expanduser())
+    data_home = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share"))
+    candidates.append(data_home / "sony-ult-gui" / "sony-ult-wear-omarchy")
+    candidates.append(Path.home() / "Projetos/_externos/sony-ult-wear-omarchy")
+    for candidate in candidates:
+        if (candidate / "sony-ult").is_file():
+            return candidate
+    return None
 
 
 def discover_address() -> str | None:
     """Return the MAC of the connected ULT WEAR (or SONY_ULT_ADDRESS)."""
+
     env = os.environ.get("SONY_ULT_ADDRESS")
     if env:
         return env.upper()
@@ -99,7 +206,7 @@ def discover_address() -> str | None:
 
 
 class ControlSession:
-    """Dono do subprocesso `sony-ult serve`; entrega linhas JSON na UI."""
+    """Owns the `sony-ult serve` subprocess; delivers JSON lines to the UI."""
 
     def __init__(self, launcher: Path, on_message, on_exit) -> None:
         self.launcher = launcher
@@ -192,14 +299,20 @@ class ControlSession:
 class UltWindow(Adw.ApplicationWindow):
     def __init__(self, app: Adw.Application, screenshot_path: str | None = None) -> None:
         super().__init__(application=app)
-        self.set_title("Sony ULT WEAR")
+        self.set_title(_("Sony ULT WEAR"))
         self.set_default_size(480, 470)
         self.state = dict(EMPTY_STATE)
         self._applying = False
         self._address: str | None = None
         self._discovering = False
         self._screenshot_path = screenshot_path
-        self._session = ControlSession(backend_dir() / "sony-ult", self._on_message, self._on_exit)
+        backend = find_backend()
+        self._launcher = backend / "sony-ult" if backend is not None else None
+        self._session = (
+            ControlSession(self._launcher, self._on_message, self._on_exit)
+            if self._launcher is not None
+            else None
+        )
         self._build_ui()
         self.connect("close-request", self._on_close)
         self._update_view()
@@ -211,12 +324,16 @@ class UltWindow(Adw.ApplicationWindow):
         toolbar = Adw.ToolbarView()
         header = Adw.HeaderBar()
         header.set_show_end_title_buttons(True)
-        self.title_widget = Adw.WindowTitle(title="ULT WEAR", subtitle="Conectando…")
+        self.title_widget = Adw.WindowTitle(
+            title="ULT WEAR", subtitle=_("Connecting…")
+        )
         header.set_title_widget(self.title_widget)
 
         self.spinner = Adw.Spinner(visible=False)
         header.pack_end(self.spinner)
-        refresh = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text="Atualizar")
+        refresh = Gtk.Button(
+            icon_name="view-refresh-symbolic", tooltip_text=_("Refresh")
+        )
         refresh.connect("clicked", self._on_refresh)
         header.pack_end(refresh)
         toolbar.add_top_bar(header)
@@ -234,12 +351,16 @@ class UltWindow(Adw.ApplicationWindow):
         content.append(self.banner)
 
         content.append(self._build_hero())
-        content.append(self._build_section("Cancelamento de ruído", self._build_noise_group()))
-        content.append(self._build_section("ULT Sound", self._build_ult_group()))
-        content.append(self._build_section("Qualidade de conexão", self._build_codec_group()))
+        content.append(
+            self._build_section(_("Noise cancelling"), self._build_noise_group())
+        )
+        content.append(self._build_section(_("ULT Sound"), self._build_ult_group()))
+        content.append(
+            self._build_section(_("Connection quality"), self._build_codec_group())
+        )
 
         hint = Gtk.Label(
-            label="Mudanças feitas no botão do fone aparecem aqui.",
+            label=_("Changes made with the headphone button show up here."),
             css_classes=["footer-hint"],
             wrap=True,
             justify=Gtk.Justification.CENTER,
@@ -254,9 +375,16 @@ class UltWindow(Adw.ApplicationWindow):
         icon.add_css_class("hero-icon")
         hero.append(icon)
 
-        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, valign=Gtk.Align.CENTER, hexpand=True)
+        text = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL,
+            spacing=2,
+            valign=Gtk.Align.CENTER,
+            hexpand=True,
+        )
         name = Gtk.Label(label="ULT WEAR", css_classes=["hero-title"], halign=Gtk.Align.START)
-        self.hero_subtitle = Gtk.Label(label="Conectando…", css_classes=["hero-subtitle"], halign=Gtk.Align.START)
+        self.hero_subtitle = Gtk.Label(
+            label=_("Connecting…"), css_classes=["hero-subtitle"], halign=Gtk.Align.START
+        )
         text.append(name)
         text.append(self.hero_subtitle)
         hero.append(text)
@@ -271,7 +399,9 @@ class UltWindow(Adw.ApplicationWindow):
 
     def _build_section(self, title: str, widget: Gtk.Widget) -> Gtk.Widget:
         section = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        label = Gtk.Label(label=title.upper(), css_classes=["section-title"], halign=Gtk.Align.START)
+        label = Gtk.Label(
+            label=title.upper(), css_classes=["section-title"], halign=Gtk.Align.START
+        )
         section.append(label)
         card = Gtk.Box(css_classes=["card"])
         card.set_overflow(Gtk.Overflow.HIDDEN)
@@ -287,7 +417,7 @@ class UltWindow(Adw.ApplicationWindow):
         self.noise_group = Adw.ToggleGroup(homogeneous=True)
         self.noise_group.set_can_shrink(False)
         for key, label, icon_name in NOISE_MODES:
-            toggle = Adw.Toggle(name=key, label=label, icon_name=icon_name)
+            toggle = Adw.Toggle(name=key, label=_(label), icon_name=icon_name)
             self.noise_group.add(toggle)
         self.noise_group.connect("notify::active-name", self._on_noise_changed)
         return self.noise_group
@@ -295,7 +425,7 @@ class UltWindow(Adw.ApplicationWindow):
     def _build_ult_group(self) -> Gtk.Widget:
         self.ult_group = Adw.ToggleGroup(homogeneous=True)
         for key, label in ULT_MODES:
-            self.ult_group.add(Adw.Toggle(name=key, label=label))
+            self.ult_group.add(Adw.Toggle(name=key, label=_(label)))
         self.ult_group.connect("notify::active-name", self._on_ult_changed)
         return self.ult_group
 
@@ -307,6 +437,18 @@ class UltWindow(Adw.ApplicationWindow):
         return self.codec_group
 
     # --------------------------------------------------------- state/view
+    def _noise_label(self, key: str | None) -> str:
+        for mode, label, _icon in NOISE_MODES:
+            if mode == key:
+                return _(label)
+        return "—"
+
+    def _ult_label(self, key: str | None) -> str:
+        for mode, label in ULT_MODES:
+            if mode == key:
+                return _(label)
+        return "—"
+
     def _sync_codec_toggles(self, codecs: list[str], active: str) -> None:
         wanted = tuple(codecs)
         if wanted != self._codec_set:
@@ -332,12 +474,11 @@ class UltWindow(Adw.ApplicationWindow):
         ult = state.get("ult")
         codec = state.get("codec") or ""
 
-        noise_label = NOISE_LABELS.get(noise or "", "—")
+        noise_label = self._noise_label(noise)
         codec_label = CODEC_LABELS.get(codec, codec.upper()) if codec else "—"
 
         if connected:
-            subtitle = f"{noise_label} · {codec_label}"
-            self.title_widget.set_subtitle(subtitle)
+            self.title_widget.set_subtitle(f"{noise_label} · {codec_label}")
             parts = [noise_label]
             if battery is not None:
                 parts.append(f"{battery}%")
@@ -345,9 +486,9 @@ class UltWindow(Adw.ApplicationWindow):
                 parts.append(codec_label)
             self.hero_subtitle.set_label(" · ".join(parts))
         else:
-            self.title_widget.set_subtitle("Desconectado")
-            self.hero_subtitle.set_label("Fone não conectado")
-            self.banner.set_title(state.get("error") or "Fone não conectado")
+            self.title_widget.set_subtitle(_("Disconnected"))
+            self.hero_subtitle.set_label(_("Headphones not connected"))
+            self.banner.set_title(state.get("error") or _("Headphones not connected"))
             self.banner.set_revealed(True)
 
         if connected and state.get("error") is None:
@@ -370,11 +511,15 @@ class UltWindow(Adw.ApplicationWindow):
             self.battery_icon.set_from_icon_name(icon)
 
         self._applying = True
-        self.noise_group.set_active_name(noise if noise in NOISE_LABELS else None)
-        self.ult_group.set_active_name(ult if ult in {key for key, _ in ULT_MODES} else None)
+        self.noise_group.set_active_name(noise if noise in {m for m, _, _ in NOISE_MODES} else None)
+        self.ult_group.set_active_name(ult if ult in {m for m, _ in ULT_MODES} else None)
         self._applying = False
         self._sync_codec_toggles(list(state.get("available_codecs") or []), codec)
-        self.set_title(f"ULT WEAR — {battery}%" if battery is not None else "Sony ULT WEAR")
+        self.set_title(
+            _("Sony ULT WEAR — {battery}%").format(battery=battery)
+            if battery is not None
+            else _("Sony ULT WEAR")
+        )
 
     # ------------------------------------------------------------ actions
     def _on_noise_changed(self, group, _pspec) -> None:
@@ -405,11 +550,17 @@ class UltWindow(Adw.ApplicationWindow):
             self._send("set-codec", name)
 
     def _send(self, command: str, value: str | None) -> None:
+        if self._session is None:
+            self._show_control_error()
+            return
         self.spinner.set_visible(True)
         if not self._session.request(command, value):
             self.spinner.set_visible(False)
-            self.banner.set_title("Sessão de controle indisponível")
-            self.banner.set_revealed(True)
+            self._show_control_error()
+
+    def _show_control_error(self) -> None:
+        self.banner.set_title(_("Control session unavailable"))
+        self.banner.set_revealed(True)
 
     def _on_refresh(self, _button) -> None:
         self._tick()
@@ -419,7 +570,7 @@ class UltWindow(Adw.ApplicationWindow):
         self.spinner.set_visible(False)
         event = msg.get("event")
         if event == "connection" and msg.get("ok") is False:
-            self.banner.set_title("Conexão com o fone perdida")
+            self.banner.set_title(_("Connection to the headphones was lost"))
             self.banner.set_revealed(True)
         merged = {
             key: msg[key]
@@ -445,7 +596,11 @@ class UltWindow(Adw.ApplicationWindow):
         elif msg.get("ok"):
             self.state["error"] = None
         self._update_view()
-        if self._screenshot_path and self.state.get("connected") and msg.get("event") == "response":
+        if (
+            self._screenshot_path
+            and self.state.get("connected")
+            and msg.get("event") == "response"
+        ):
             self._schedule_capture()
 
     def _on_exit(self) -> None:
@@ -459,6 +614,10 @@ class UltWindow(Adw.ApplicationWindow):
     def _tick(self) -> None:
         if self._discovering:
             return
+        if self._session is None:
+            if self._screenshot_path:
+                self._schedule_capture()
+            return
         self._discovering = True
         threading.Thread(target=self._discover_worker, daemon=True).start()
 
@@ -468,13 +627,20 @@ class UltWindow(Adw.ApplicationWindow):
 
     def _on_discovered(self, address: str | None):
         self._discovering = False
+        if self._session is None:
+            return False
         if address == self._address and self._session.running():
             return False
         if address is None:
             if self._address is not None or self._session.running():
                 self._session.stop()
                 self._address = None
-                self.state = dict(EMPTY_STATE, error="Fone não conectado")
+                self.state = dict(
+                    EMPTY_STATE, error=_("Headphones not connected")
+                )
+                self._update_view()
+            elif self.state.get("error") is None:
+                self.state["error"] = _("Headphones not connected")
                 self._update_view()
             return False
         self._session.stop()
@@ -485,7 +651,8 @@ class UltWindow(Adw.ApplicationWindow):
 
     # ------------------------------------------------------- lifecycle
     def _on_close(self, _window) -> bool:
-        self._session.stop()
+        if self._session is not None:
+            self._session.stop()
         return False
 
     def _schedule_capture(self) -> None:
@@ -517,7 +684,8 @@ class UltWindow(Adw.ApplicationWindow):
 
 class UltApp(Adw.Application):
     def __init__(self, screenshot_path: str | None = None) -> None:
-        super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
+        app_id = os.environ.get("SONY_ULT_APP_ID", APP_ID)
+        super().__init__(application_id=app_id, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
         self.screenshot_path = screenshot_path
         self._provider = None
 
@@ -542,7 +710,9 @@ class UltApp(Adw.Application):
 
 
 def main(argv: list[str]) -> int:
-    GLib.set_application_name("Sony ULT WEAR")
+    global _catalog
+    _catalog = load_catalog()
+    GLib.set_application_name(_("Sony ULT WEAR"))
     Gtk.Window.set_default_icon_name(APP_ID)
     screenshot_path = None
     args = list(argv)

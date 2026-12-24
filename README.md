@@ -1,42 +1,73 @@
 # Sony ULT WEAR GUI
 
-Interface GTK4/libadwaita para controlar o fone Sony ULT WEAR (WH-ULT900N)
-pelo computador: cancelamento de ruído (ANC/Ambiente/Voz/Desligado), ULT Sound
-(Desligado/1/2), codec de conexão e bateria.
+A small GTK4 / libadwaita desktop app to control **Sony ULT WEAR (WH-ULT900N)**
+headphones from Linux — no phone needed.
 
-A interface é só uma casca: todo o protocolo Bluetooth vem do projeto público
-[pats01/sony-ult-wear-omarchy](https://github.com/pats01/sony-ult-wear-omarchy),
-clonado em `~/Projetos/_externos/sony-ult-wear-omarchy`. Este app conversa com
-ele pelo contrato `sony-ult serve --address <MAC>` (JSON por linha), mantendo a
-sessão RFCOMM viva — por isso responde rápido e reflete mudanças feitas nos
-botões do fone em tempo real.
+![Screenshot](docs/screenshot-en.png)
 
-## Executar
+## Features
 
-```sh
-sony-ult-gui            # ou pelo menu de aplicativos: "Sony ULT WEAR"
-```
+- **Noise cancelling**: Off, ANC, Ambient, Voice (Focus on Voice)
+- **ULT Sound**: Off, ULT 1, ULT 2
+- **Connection quality**: switch between the codecs advertised for the
+  current connection (AAC, SBC, SBC XQ, LDAC)
+- **Battery** level and a live summary of the active modes
+- **Live sync**: changes made with the physical headphone buttons update the
+  window automatically
+- Keyboard/mouse friendly, follows the system light/dark theme
+- Translations via gettext `.po` files (English and Portuguese included)
 
-O endereço do fone é descoberto automaticamente via `bluetoothctl devices
-Connected` (nome `ULT WEAR`/`WH-ULT900N`). Para sobrescrever:
+## How it works
 
-```sh
-SONY_ULT_ADDRESS=00:A4:1C:EC:18:99 sony-ult-gui
-```
+The Bluetooth protocol is not implemented here. The app is a GUI over the
+MIT-licensed backend [pats01/sony-ult-wear-omarchy](https://github.com/pats01/sony-ult-wear-omarchy),
+pinned to a known commit by the installer. It talks to the backend's
+`sony-ult serve --address <MAC>` JSON-lines interface, keeping the RFCOMM
+control session alive for fast responses and live state notifications.
 
-## Detalhes
+## Install
 
-- Requer o backend em `~/Projetos/_externos/sony-ult-wear-omarchy` (ou defina
-  `SONY_ULT_BACKEND=/caminho`).
-- Enquanto a janela está aberta ela segura a conexão de controle do fone; o CLI
-  `sony-ult` e o app do celular não conseguem conectar ao mesmo tempo.
-- Atualiza o estado a cada 3 s (descoberta do fone) e recebe notificações do
-  protocolo quando os botões físicos mudam o modo.
-- Launcher: `~/.local/share/applications/org.jjunho.SonyUltGui.desktop`;
-  ícone: `~/.local/share/icons/hicolor/scalable/apps/org.jjunho.SonyUltGui.svg`.
-
-## Desenvolvimento
+Requirements: Linux with BlueZ (`bluetoothctl`), Git, Python 3 with PyGObject,
+GTK 4 and libadwaita (on Ubuntu: `python3-gi gir1.2-gtk-4.0 gir1.2-adw-1`).
 
 ```sh
-./sony-ult-gui --screenshot /tmp/shot.png   # renderiza a janela para um PNG e fecha
+git clone https://github.com/jjunho/sony-ult-gui.git
+cd sony-ult-gui
+./install.sh
 ```
+
+The installer:
+
+- clones the pinned backend into `~/.local/share/sony-ult-gui/sony-ult-wear-omarchy`
+- copies the app and its locales into `~/.local/share/sony-ult-gui`
+- links `~/.local/bin/sony-ult-gui` and installs the desktop entry + icon
+
+Then open **Sony ULT WEAR** from the app menu or run `sony-ult-gui`.
+
+## Notes
+
+- The headphones accept one control connection at a time: while the window is
+  open, the backend CLI and Sony's phone app cannot connect. Close the window
+  to release it.
+- The headphone address is discovered with `bluetoothctl devices Connected`
+  (names `ULT WEAR` / `WH-ULT900N`). Override with `SONY_ULT_ADDRESS=MAC`.
+- Environment variables: `SONY_ULT_BACKEND` (backend checkout),
+  `SONY_ULT_LANG` (`pt_BR`, `en`, …), `SONY_ULT_ADDRESS`.
+- `./sony-ult-gui --screenshot out.png` renders the window to a PNG and exits
+  (useful for docs).
+
+## Translations
+
+Catalogues live in `locale/<lang>/LC_MESSAGES/sony-ult-gui.po` (gettext PO
+format, read directly at startup — no compilation step). To add a language,
+copy `locale/pt_BR/LC_MESSAGES/sony-ult-gui.po` to
+`locale/<lang>/LC_MESSAGES/sony-ult-gui.po`, translate every `msgstr`, and
+re-run `./install.sh`. The UI follows `LANG`/`LC_MESSAGES`; `SONY_ULT_LANG`
+overrides it for testing.
+
+## Credits & license
+
+- Control backend and protocol implementation:
+  [pats01/sony-ult-wear-omarchy](https://github.com/pats01/sony-ult-wear-omarchy) (MIT)
+- Protocol research: [Leonard013/sony-ult-ctl](https://github.com/Leonard013/sony-ult-ctl) (MIT)
+- This app: MIT, see [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
